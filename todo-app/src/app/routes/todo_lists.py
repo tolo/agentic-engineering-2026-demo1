@@ -23,6 +23,16 @@ templates.env.globals["format_date"] = format_date
 templates.env.globals["format_date_input"] = format_date_input
 
 
+def _refusal(request: Request, status: int, missing: str):
+    """Error partial for a refused request: `missing` for 404, "Not authorized" for a recipient."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/error.html",
+        context={"error": refusal_message(status, missing)},
+        status_code=status,
+    )
+
+
 @router.get("", response_class=HTMLResponse)
 async def get_lists(
     request: Request,
@@ -145,12 +155,7 @@ async def update_list(
     list_obj, role = get_list_access(db, list_id, user_id)
     refusal = owner_refusal_status(role)
     if refusal:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": refusal_message(refusal, "List not found")},
-            status_code=refusal,
-        )
+        return _refusal(request, refusal, "List not found")
 
     # Validate name
     if not name.strip():

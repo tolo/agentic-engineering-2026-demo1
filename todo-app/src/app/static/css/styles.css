@@ -280,6 +280,11 @@ body {
     display: flex;
 }
 
+/* Leave is a recipient's only control, so it must not depend on hover (keyboard, touch). */
+.list-item.shared-list-item .list-actions {
+    display: flex;
+}
+
 .empty-sidebar {
     padding: 32px 16px;
     text-align: center;

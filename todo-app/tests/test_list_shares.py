@@ -334,10 +334,12 @@ class TestStrangerReads:
         }
 
     def test_answers_equal_those_for_a_nonexistent_list(
-        self, client, shared_list_setup, make_user, login_as
+        self, client, shared_list_setup, make_user, make_list, share_list, login_as
     ):
         """Stranger gets redirect or 404 with the same bodies as for ids that do not exist."""
         stranger = make_user("d@example.com")
+        # A share on another list must not open this one.
+        share_list(make_list(shared_list_setup["owner"], "Secrets", position=1), stranger)
         login_as(stranger)
 
         real = self._reads(

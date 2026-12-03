@@ -238,6 +238,23 @@ class TestStrangerRoutes:
         response = send(client, BY_NAME["delete_list"], ids)
         assert response.status_code == 404
 
+    def test_recipient_of_another_list_sees_an_unshared_list_as_missing(
+        self, client, db_session, login_as, make_user, make_list, share_list
+    ):
+        """b holds a share on Groceries only, so on a's unshared Secrets every route answers as for an unknown id, never 403."""
+        world = Shared(make_user, make_list, share_list)
+        login_as(world.b)
+        before = snapshot(db_session)
+
+        for route in ROUTES:
+            missing = send(client, route, MISSING)
+            answer = send(client, route, world.ids(world.secrets))
+            assert answer.status_code != 403, route.name
+            assert answer.status_code == missing.status_code, route.name
+            assert answer.content == missing.content, route.name
+            assert answer.headers.get("location") == missing.headers.get("location"), route.name
+        assert snapshot(db_session) == before
+
 
 class TestOwnerOfSharedList:
     """Sharing a list takes nothing away from its owner."""

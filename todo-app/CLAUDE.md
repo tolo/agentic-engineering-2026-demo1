@@ -74,7 +74,7 @@ Tests run in two tiers (`fast`, `full`) plus a run-one-test row, declared in the
 Observed in `src/app/**` and `tests/**`. Where the code disagrees with itself, both patterns are named below.
 
 **Naming**
-- Python uses snake_case functions and PascalCase classes. Pydantic models are `<Entity>Create` / `<Entity>Update` (`models/todo.py`). Module-private helpers take a leading `_` (`_verify_list_access` in `routes/todos.py`, `_as_date` in `utils.py`).
+- Python uses snake_case functions and PascalCase classes. Pydantic models are `<Entity>Create` / `<Entity>Update` (`models/todo.py`). Module-private helpers take a leading `_` (`_owned_todo` in `routes/todos.py`, `_as_date` in `utils.py`).
 - Handlers are named `<verb>_<entity>`: `create_todo`, `toggle_todo`, `reorder_lists`. Page handlers end in `_page` (`login_page`, `app_list_page` in `routes/pages.py`).
 - URL namespaces: pages live at `/`, `/login`, `/app/lists/{id}`, auth at `/auth/*`, HTMX fragment endpoints at `/api/lists`, `/api/todos`. Every route returns HTML. Model ids are UUID strings (`generate_uuid` in `database.py`).
 - DOM ids follow `<entity>-{{ id }}`, plus `list-{{ id }}-count` for OOB targets. Data attributes are `data-<entity>-<field>`. CSS classes are kebab-case with BEM-free state classes (`.list-item.active`, `.todo-item.completed`, `priority-high`).
@@ -88,7 +88,7 @@ Observed in `src/app/**` and `tests/**`. Where the code disagrees with itself, b
 **Error handling and HTMX**
 - Validation failures return `partials/error.html` (a Shoelace `sl-alert` showing `{{ error }}`) with status 200, so HTMX swaps it into place (`register` in `routes/auth.py`, `create_todo` in `routes/todos.py`).
 - Not found and not authorized return the same partial with 404/403 (`get_todo` in `routes/todos.py`). HTMX 2 does not swap 4xx responses, so those reach the generic toast in the `htmx:responseError` handler in `static/js/app.js`. Inconsistency: `delete_*` and `reorder_todo` return a bare `Response(status_code=404|403)` with no body.
-- Ownership check: load the row, then filter `TodoList.user_id == user_id`. A missing todo is 404. A foreign one is 403 (`_verify_list_access` in `routes/todos.py`).
+- Access check: every single-list route resolves the list through `get_list_access` (`core/access.py`); change routes need the owner (`_owned_todo` in `routes/todos.py`). A recipient gets 403 ("Not authorized"), anyone else, or a missing list or todo, gets 404 (`owner_refusal_status`, `refusal_message`).
 - Global handlers in `main.py`: `SQLAlchemyError` returns `error.html` with 500. A 401 from `get_current_user_id` becomes `HX-Redirect: /login?next=...` for HTMX requests and a 302 otherwise. `/api/*` paths fall back to `next=/app`.
 - Navigation after a mutation goes through the `HX-Redirect` response header (login, register, logout, create/delete list). Sidebar counts update by OOB `<span hx-swap-oob="true">` partials.
 - Inconsistency: page routes in `routes/pages.py` read the `session_id` cookie and redirect by hand. `/api` routes depend on `get_current_user_id` instead.

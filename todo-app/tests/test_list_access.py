@@ -19,6 +19,8 @@ class TestGetListAccess:
         stranger = make_user("d@example.com")
         todo_list = make_list(owner, "Groceries")
         share_list(todo_list, recipient)
+        # A share on another list must not open this one.
+        share_list(make_list(owner, "Secrets", position=1), stranger)
 
         assert get_list_access(db_session, todo_list.id, owner.id) == (todo_list, "owner")
         assert get_list_access(db_session, todo_list.id, recipient.id) == (todo_list, "recipient")
@@ -73,6 +75,21 @@ class TestSharedLists:
             ("Groceries", "z@example.com", 2),
         ]
         assert rows[1].id == aye.id and rows[1].color == aye.color
+
+    def test_other_recipients_shares_are_absent(
+        self, db_session, make_user, make_list, share_list
+    ):
+        """A share addressed to someone else never shows in the viewer's rows."""
+        recipient = make_user("b@example.com")
+        other = make_user("c@example.com")
+        owner = make_user("a@example.com")
+        mine = make_list(owner, "Groceries")
+        share_list(mine, recipient)
+        share_list(make_list(owner, "Secrets", position=1), other)
+
+        rows = get_shared_lists(db_session, recipient.id)
+
+        assert [r.id for r in rows] == [mine.id]
 
     def test_one_statement_for_any_number_of_lists(
         self, db_session, make_user, make_list, share_list, count_statements
