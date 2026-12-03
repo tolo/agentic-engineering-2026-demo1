@@ -493,12 +493,12 @@ def _current(list_id: str) -> dict:
 
 
 class TestRemoveRecipient:
-    """Tests for the owner's removal of one recipient (S02, S03, S06)."""
+    """Tests for the owner's removal of one recipient."""
 
     def test_removal_leaves_the_other_recipient_and_the_tasks(
         self, client, db_session, make_user, make_list, share_list, login_as
     ):
-        """S02: only the removed share goes; the dialog lists the rest, each with a remove action."""
+        """Only the removed share goes; the dialog lists the rest, each with a remove action."""
         owner, b, c = (make_user(f"{n}@example.com") for n in "abc")
         groceries = make_list(owner, "Groceries", todos=["Milk", "Eggs"])
         share_list(groceries, b)
@@ -517,7 +517,7 @@ class TestRemoveRecipient:
     def test_a_user_who_is_no_recipient_of_that_list_changes_nothing(
         self, client, db_session, make_user, make_list, share_list, login_as
     ):
-        """S03: a recipient of another list, and an id that exists nowhere, answer 404."""
+        """A recipient of another list, and an id that exists nowhere, answer 404."""
         owner, c = make_user("a@example.com"), make_user("c@example.com")
         groceries, work = make_list(owner, "Groceries"), make_list(owner, "Work")
         share_list(work, c)
@@ -530,7 +530,7 @@ class TestRemoveRecipient:
     def test_sharing_again_starts_a_fresh_share(
         self, client, db_session, make_user, make_list, share_list, login_as
     ):
-        """S06: the removed recipient is re-added once, reads the list, and shows once."""
+        """The removed recipient is re-added once, reads the list, and shows once."""
         owner, b = make_user("a@example.com"), make_user("b@example.com")
         groceries = make_list(owner, "Groceries", todos=["Milk"])
         share_list(groceries, b)
@@ -547,7 +547,7 @@ class TestRemoveRecipient:
 
 
 class TestRecipientsOwnerOnly:
-    """Tests for S04: listing and removing recipients belong to the owner."""
+    """Tests that listing and removing recipients belong to the owner."""
 
     def test_refusals_on_listing_and_removal(
         self, client, db_session, make_user, make_list, share_list, login_as
@@ -581,7 +581,7 @@ class TestRecipientsOwnerOnly:
 
 
 class TestLeave:
-    """Tests for a recipient leaving a shared list (S07 to S10)."""
+    """Tests for a recipient leaving a shared list."""
 
     @pytest.fixture
     def setup(self, db_session, make_user, make_list, share_list, login_as):
@@ -595,7 +595,7 @@ class TestLeave:
         return {"a": a, "b": b, "c": c, "groceries": groceries, "trip": trip, "home": home}
 
     def test_leaving_while_viewing_another_list_keeps_the_page(self, client, db_session, setup):
-        """S07: the group is re-rendered without the list, and the viewed entry stays active."""
+        """The group is re-rendered without the list, and the viewed entry stays active."""
         s = setup
         response = client.delete(
             f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["home"].id)
@@ -610,7 +610,7 @@ class TestLeave:
     def test_the_viewed_shared_entry_stays_active_after_leaving_another(
         self, client, setup, share_list, make_user, make_list
     ):
-        """S07: a swap of the group must not clear the mark that the page's list owns."""
+        """A swap of the group must not clear the mark that the page's list owns."""
         s = setup
         extra = make_list(make_user("f@example.com"), "Books")
         share_list(extra, s["b"])
@@ -622,7 +622,7 @@ class TestLeave:
         assert _entry_ids(response.text) == {extra.id: False, s["trip"].id: True}
 
     def test_leaving_the_viewed_list_redirects_to_the_app(self, client, db_session, setup):
-        """S08: the header's path equals the list's page, so the browser goes to /app."""
+        """The header's path equals the list's page, so the browser goes to /app."""
         s = setup
         response = client.delete(
             f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["groceries"].id)
@@ -635,7 +635,7 @@ class TestLeave:
     def test_a_list_id_prefixing_the_viewed_one_is_not_the_viewed_list(
         self, client, setup
     ):
-        """S08 trap: only an exact path match redirects."""
+        """Only an exact path match redirects."""
         s = setup
         headers = {"HX-Current-URL": f"http://testserver/app/lists/{s['groceries'].id}-more"}
 
@@ -643,10 +643,8 @@ class TestLeave:
 
         assert "hx-redirect" not in response.headers
 
-    def test_leaving_the_last_shared_list_removes_the_group(
-        self, client, db_session, setup
-    ):
-        """S09: no group, heading included, once the user is a recipient of nothing."""
+    def test_leaving_the_last_shared_list_removes_the_group(self, client, setup):
+        """No group, heading included, once the user is a recipient of nothing."""
         s = setup
         client.delete(f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["home"].id))
         response = client.delete(
@@ -660,7 +658,7 @@ class TestLeave:
     def test_the_group_costs_no_per_list_query(
         self, client, db_session, make_user, make_list, share_list, login_as, count_statements
     ):
-        """SC03: the leave response reads the group through the one shared-lists query."""
+        """The leave response reads the group through the one shared-lists query."""
         b, owner = make_user("b@example.com"), make_user("a@example.com")
         lists = [make_list(owner, f"List {i}", todos=["x", "y"]) for i in range(4)]
         for todo_list in lists:
@@ -681,7 +679,7 @@ class TestLeave:
     def test_only_a_recipient_can_leave_and_only_their_own_share_ends(
         self, client, db_session, make_user, make_list, share_list, login_as
     ):
-        """S10: owner 403, stranger and missing list 404, none changing anything; b's leave spares c."""
+        """Owner 403, stranger and missing list 404, none changing anything; b's leave spares c."""
         owner, b, c, d = (make_user(f"{n}@example.com") for n in "abcd")
         groceries = make_list(owner, "Groceries")
         share_list(groceries, b)
@@ -716,7 +714,7 @@ class TestLeave:
 
 
 class TestFormerRecipient:
-    """Tests for S05: after a share ends the list is indistinguishable from a missing one."""
+    """Tests that after a share ends the list is indistinguishable from a missing one."""
 
     @pytest.mark.parametrize("ended_by", ["owner removes", "recipient leaves"])
     def test_answers_equal_those_for_a_nonexistent_list(
@@ -747,7 +745,7 @@ class TestFormerRecipient:
 
 
 class TestDeleteSharedList:
-    """Tests for S11: deleting a list ends every share of it."""
+    """Tests that deleting a list ends every share of it."""
 
     def test_no_share_survives_and_recipients_see_a_missing_list(
         self, client, db_session, make_user, make_list, share_list, login_as
@@ -771,7 +769,7 @@ class TestDeleteSharedList:
 
 
 class TestEndShareControls:
-    """Tests for S12: the controls to end a share exist where they belong and nowhere else."""
+    """Tests that the controls to end a share exist where they belong and nowhere else."""
 
     def test_leave_on_the_shared_entry_and_remove_on_each_dialog_row(
         self, client, make_user, make_list, share_list, login_as
@@ -821,7 +819,7 @@ class TestEndShareJourney:
     """The end-of-share paths with three users on one client."""
 
     def test_remove_reshare_and_leave(self, client, db_session, make_user, make_list, share_list, login_as):
-        """S01: removal hides the list from b only, a re-share restores it, c's leave lands on /app."""
+        """Removal hides the list from b only, a re-share restores it, c's leave lands on /app."""
         a, b, c = (make_user(f"{n}@example.com") for n in "abc")
         groceries = make_list(a, "Groceries", todos=["Milk"])
         share_list(groceries, b)

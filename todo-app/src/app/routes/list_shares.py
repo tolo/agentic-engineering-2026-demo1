@@ -140,7 +140,9 @@ async def leave_list(
 
     # htmx sends the full URL of the page it is on.
     viewed_path = urlparse(request.headers.get("HX-Current-URL", "")).path
-    if viewed_path == f"/app/lists/{list_id}":
+    list_page = "/app/lists/"
+    viewed_id = viewed_path.removeprefix(list_page) if viewed_path.startswith(list_page) else None
+    if viewed_id == list_id:
         response = Response(status_code=200)
         response.headers["HX-Redirect"] = "/app"
         return response
@@ -148,12 +150,7 @@ async def leave_list(
     return templates.TemplateResponse(
         request=request,
         name="partials/shared_lists.html",
-        context={
-            "shared_lists": get_shared_lists(db, user_id),
-            "viewed_list_id": viewed_path.removeprefix("/app/lists/")
-            if viewed_path.startswith("/app/lists/")
-            else None,
-        },
+        context={"shared_lists": get_shared_lists(db, user_id), "viewed_list_id": viewed_id},
     )
 
 
