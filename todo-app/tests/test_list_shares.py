@@ -87,7 +87,7 @@ class TestCreateShare:
     """Tests for POST /api/lists/{id}/shares, one per refusal and the success path."""
 
     @pytest.fixture
-    def setup(self, db_session, client, make_user, make_list, login_as):
+    def setup(self, make_user, make_list, login_as):
         owner = make_user("a@example.com")
         users = {
             "owner": owner,
@@ -221,7 +221,7 @@ class TestShareDialog:
 
 
 @pytest.fixture
-def shared_list_setup(db_session, client, make_user, make_list, share_list, login_as):
+def shared_list_setup(db_session, make_user, make_list, share_list, login_as):
     """A shared list with an overdue, a due-today and a completed task, and its recipient."""
     owner, recipient = make_user("a@example.com"), make_user("b@example.com")
     todo_list = make_list(

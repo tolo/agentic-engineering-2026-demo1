@@ -139,8 +139,10 @@ def make_list(db_session):
         )
         db_session.add(todo_list)
         db_session.commit()
-        for position, title in enumerate(todos):
-            db_session.add(Todo(list_id=todo_list.id, title=title, priority="low", position=position))
+        for todo_position, title in enumerate(todos):
+            db_session.add(
+                Todo(list_id=todo_list.id, title=title, priority="low", position=todo_position)
+            )
         db_session.commit()
         db_session.refresh(todo_list)
         return todo_list
