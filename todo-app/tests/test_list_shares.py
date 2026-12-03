@@ -1,4 +1,4 @@
-"""Tests for list sharing: storage, the share dialog, read-only viewing and the sidebar group."""
+"""Tests for list sharing: storage, the share dialog, read-only viewing, the sidebar group and ending a share."""
 
 import re
 from datetime import datetime, timedelta
@@ -386,7 +386,7 @@ class TestSharedWithMe:
         assert group.index("a@example.com") < group.index("z@example.com")
         assert re.findall(r'class="list-count"[^>]*>(\d+)<', group) == ["1", "2"]
         assert "Zed shop" not in group and "Aye shop" not in group
-        for control in ("drag-handle", "edit-list-btn", "delete-list-btn", "leave"):
+        for control in ("drag-handle", "edit-list-btn", "delete-list-btn"):
             assert control not in group, control
         # Only the open list's entry is active.
         entries = re.findall(r'<div class="(list-item[^"]*)"\s+id="list-([^"]+)"', group)
@@ -477,3 +477,376 @@ class TestShareJourney:
         for html in (_main_content(opened.text), found.text, _main_content(reloaded.text)):
             for control in CHANGE_CONTROLS:
                 assert control not in html, control
+
+
+def _entry_ids(html: str) -> dict:
+    """Sidebar entry id -> whether it is active, for the shared entries in a group."""
+    return {
+        i: "active" in c
+        for c, i in re.findall(r'<div class="(list-item[^"]*)"\s+id="list-([^"]+)"', html)
+    }
+
+
+def _current(list_id: str) -> dict:
+    """The header htmx sends: the full URL of the page it is on."""
+    return {"HX-Current-URL": f"http://testserver/app/lists/{list_id}"}
+
+
+class TestRemoveRecipient:
+    """Tests for the owner's removal of one recipient (S02, S03, S06)."""
+
+    def test_removal_leaves_the_other_recipient_and_the_tasks(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """S02: only the removed share goes; the dialog lists the rest, each with a remove action."""
+        owner, b, c = (make_user(f"{n}@example.com") for n in "abc")
+        groceries = make_list(owner, "Groceries", todos=["Milk", "Eggs"])
+        share_list(groceries, b)
+        share_list(groceries, c)
+        login_as(owner)
+
+        response = client.delete(f"/api/lists/{groceries.id}/shares/{b.id}")
+
+        assert response.status_code == 200
+        assert "b@example.com" not in response.text and "c@example.com" in response.text
+        assert response.text.count('class="share-recipient"') == 1
+        assert f'hx-delete="/api/lists/{groceries.id}/shares/{c.id}"' in response.text
+        assert _shares(db_session, groceries.id) == [c.id]
+        assert db_session.query(Todo).filter_by(list_id=groceries.id).count() == 2
+
+    def test_a_user_who_is_no_recipient_of_that_list_changes_nothing(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """S03: a recipient of another list, and an id that exists nowhere, answer 404."""
+        owner, c = make_user("a@example.com"), make_user("c@example.com")
+        groceries, work = make_list(owner, "Groceries"), make_list(owner, "Work")
+        share_list(work, c)
+        login_as(owner)
+
+        assert client.delete(f"/api/lists/{groceries.id}/shares/{c.id}").status_code == 404
+        assert client.delete(f"/api/lists/{groceries.id}/shares/no-such-user").status_code == 404
+        assert _shares(db_session, work.id) == [c.id]
+
+    def test_sharing_again_starts_a_fresh_share(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """S06: the removed recipient is re-added once, reads the list, and shows once."""
+        owner, b = make_user("a@example.com"), make_user("b@example.com")
+        groceries = make_list(owner, "Groceries", todos=["Milk"])
+        share_list(groceries, b)
+        login_as(owner)
+        client.delete(f"/api/lists/{groceries.id}/shares/{b.id}")
+
+        again = client.post(f"/api/lists/{groceries.id}/shares", data={"email": "b@example.com"})
+
+        assert again.status_code == 200
+        assert again.text.count('class="share-recipient"') == 1
+        assert _shares(db_session, groceries.id) == [b.id]
+        login_as(b)
+        assert "Milk" in client.get(f"/app/lists/{groceries.id}").text
+
+
+class TestRecipientsOwnerOnly:
+    """Tests for S04: listing and removing recipients belong to the owner."""
+
+    def test_refusals_on_listing_and_removal(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """Recipient 403, stranger 404, missing list 404 on both routes, no email leaked, shares kept."""
+        owner, b, c, d = (make_user(f"{n}@example.com") for n in "abcd")
+        groceries = make_list(owner, "Groceries")
+        share_list(groceries, b)
+        share_list(groceries, c)
+        listing, removal = f"/api/lists/{groceries.id}/shares", f"/api/lists/{groceries.id}/shares/{c.id}"
+
+        responses = []
+        login_as(b)
+        assert client.get(listing).status_code == 403
+        assert client.delete(removal).status_code == 403
+        responses += [client.get(listing), client.delete(removal)]
+        login_as(d)
+        assert client.get(listing).status_code == 404
+        assert client.delete(removal).status_code == 404
+        responses += [client.get(listing), client.delete(removal)]
+        login_as(owner)
+        missing = [
+            client.get("/api/lists/no-such-list/shares"),
+            client.delete(f"/api/lists/no-such-list/shares/{c.id}"),
+        ]
+        assert [r.status_code for r in missing] == [404, 404]
+
+        for response in responses + missing:
+            assert b"@example.com" not in response.content
+        assert sorted(_shares(db_session, groceries.id)) == sorted([b.id, c.id])
+
+
+class TestLeave:
+    """Tests for a recipient leaving a shared list (S07 to S10)."""
+
+    @pytest.fixture
+    def setup(self, db_session, make_user, make_list, share_list, login_as):
+        """b is a recipient of Groceries (owner a, also shared with c) and Trip (owner e), owns Home."""
+        a, b, c, e = (make_user(f"{n}@example.com") for n in "abce")
+        groceries, trip = make_list(a, "Groceries"), make_list(e, "Trip")
+        home = make_list(b, "Home")
+        for todo_list, user in ((groceries, b), (groceries, c), (trip, b)):
+            share_list(todo_list, user)
+        login_as(b)
+        return {"a": a, "b": b, "c": c, "groceries": groceries, "trip": trip, "home": home}
+
+    def test_leaving_while_viewing_another_list_keeps_the_page(self, client, db_session, setup):
+        """S07: the group is re-rendered without the list, and the viewed entry stays active."""
+        s = setup
+        response = client.delete(
+            f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["home"].id)
+        )
+
+        assert response.status_code == 200 and "hx-redirect" not in response.headers
+        assert "Shared with me" in response.text
+        assert _entry_ids(response.text) == {s["trip"].id: False}
+        assert _shares(db_session, s["groceries"].id) == [s["c"].id]
+        assert _shares(db_session, s["trip"].id) == [s["b"].id]
+
+    def test_the_viewed_shared_entry_stays_active_after_leaving_another(
+        self, client, setup, share_list, make_user, make_list
+    ):
+        """S07: a swap of the group must not clear the mark that the page's list owns."""
+        s = setup
+        extra = make_list(make_user("f@example.com"), "Books")
+        share_list(extra, s["b"])
+
+        response = client.delete(
+            f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["trip"].id)
+        )
+
+        assert _entry_ids(response.text) == {extra.id: False, s["trip"].id: True}
+
+    def test_leaving_the_viewed_list_redirects_to_the_app(self, client, db_session, setup):
+        """S08: the header's path equals the list's page, so the browser goes to /app."""
+        s = setup
+        response = client.delete(
+            f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["groceries"].id)
+        )
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"] == "/app"
+        assert _shares(db_session, s["groceries"].id) == [s["c"].id]
+
+    def test_a_list_id_prefixing_the_viewed_one_is_not_the_viewed_list(
+        self, client, setup
+    ):
+        """S08 trap: only an exact path match redirects."""
+        s = setup
+        headers = {"HX-Current-URL": f"http://testserver/app/lists/{s['groceries'].id}-more"}
+
+        response = client.delete(f"/api/lists/{s['groceries'].id}/shares/me", headers=headers)
+
+        assert "hx-redirect" not in response.headers
+
+    def test_leaving_the_last_shared_list_removes_the_group(
+        self, client, db_session, setup
+    ):
+        """S09: no group, heading included, once the user is a recipient of nothing."""
+        s = setup
+        client.delete(f"/api/lists/{s['groceries'].id}/shares/me", headers=_current(s["home"].id))
+        response = client.delete(
+            f"/api/lists/{s['trip'].id}/shares/me", headers=_current(s["home"].id)
+        )
+
+        assert response.status_code == 200
+        assert "Shared with me" not in response.text
+        assert response.text.strip() == ""
+
+    def test_the_group_costs_no_per_list_query(
+        self, client, db_session, make_user, make_list, share_list, login_as, count_statements
+    ):
+        """SC03: the leave response reads the group through the one shared-lists query."""
+        b, owner = make_user("b@example.com"), make_user("a@example.com")
+        lists = [make_list(owner, f"List {i}", todos=["x", "y"]) for i in range(4)]
+        for todo_list in lists:
+            share_list(todo_list, b)
+        login_as(b)
+
+        def statements(list_id):
+            db_session.expire_all()
+            with count_statements() as issued:
+                assert client.delete(f"/api/lists/{list_id}/shares/me").status_code == 200
+            return len(issued)
+
+        three_left = statements(lists[0].id)
+        two_left = statements(lists[1].id)
+
+        assert three_left == two_left
+
+    def test_only_a_recipient_can_leave_and_only_their_own_share_ends(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """S10: owner 403, stranger and missing list 404, none changing anything; b's leave spares c."""
+        owner, b, c, d = (make_user(f"{n}@example.com") for n in "abcd")
+        groceries = make_list(owner, "Groceries")
+        share_list(groceries, b)
+        share_list(groceries, c)
+        leave = f"/api/lists/{groceries.id}/shares/me"
+
+        login_as(owner)
+        assert client.delete(leave).status_code == 403
+        login_as(d)
+        assert client.delete(leave).status_code == 404
+        assert client.delete("/api/lists/no-such-list/shares/me").status_code == 404
+        assert sorted(_shares(db_session, groceries.id)) == sorted([b.id, c.id])
+
+        login_as(b)
+        assert client.delete(leave).status_code == 200
+        assert _shares(db_session, groceries.id) == [c.id]
+
+    def test_leaving_cannot_be_read_as_the_owners_removal_route(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """Route shape: the literal "me" is the leave route, so a recipient never reaches removal."""
+        owner, b, c = (make_user(f"{n}@example.com") for n in "abc")
+        groceries = make_list(owner, "Groceries")
+        share_list(groceries, b)
+        share_list(groceries, c)
+        login_as(b)
+
+        client.delete(f"/api/lists/{groceries.id}/shares/me")
+
+        # Had "me" been taken as a recipient id, b would have got the owner's 403 and kept the share.
+        assert _shares(db_session, groceries.id) == [c.id]
+
+
+class TestFormerRecipient:
+    """Tests for S05: after a share ends the list is indistinguishable from a missing one."""
+
+    @pytest.mark.parametrize("ended_by", ["owner removes", "recipient leaves"])
+    def test_answers_equal_those_for_a_nonexistent_list(
+        self, ended_by, client, shared_list_setup, login_as
+    ):
+        """Page, fragment, search and task answer as for ids that do not exist; no sidebar entry."""
+        s = shared_list_setup
+        list_id, milk_id = s["list"].id, s["todos"]["Milk"].id
+        if ended_by == "owner removes":
+            login_as(s["owner"])
+            client.delete(f"/api/lists/{list_id}/shares/{s['recipient'].id}")
+        else:
+            client.delete(f"/api/lists/{list_id}/shares/me")
+        login_as(s["recipient"])
+
+        sidebar = _sidebar(client.get("/app").text)
+        assert "Groceries" not in sidebar
+
+        reads = TestStrangerReads()._reads(client, list_id, milk_id)
+        missing = TestStrangerReads()._reads(client, "no-such-list", "no-such-todo")
+        assert reads["page"].status_code == 302 and reads["page"].headers["location"] == "/app"
+        assert reads["fragment"].status_code == 404 and b"List not found" in reads["fragment"].content
+        assert reads["search"].status_code == 404 and b"List not found" in reads["search"].content
+        assert reads["todo"].status_code == 404 and b"Todo not found" in reads["todo"].content
+        for name, response in reads.items():
+            assert response.content == missing[name].content, name
+            assert response.status_code == missing[name].status_code, name
+
+
+class TestDeleteSharedList:
+    """Tests for S11: deleting a list ends every share of it."""
+
+    def test_no_share_survives_and_recipients_see_a_missing_list(
+        self, client, db_session, make_user, make_list, share_list, login_as
+    ):
+        """The shares go with the list, so neither sidebar shows it and requests answer 404."""
+        owner, b, c = (make_user(f"{n}@example.com") for n in "abc")
+        groceries = make_list(owner, "Groceries", todos=["Milk", "Eggs"])
+        share_list(groceries, b)
+        share_list(groceries, c)
+        list_id = groceries.id
+        login_as(owner)
+
+        assert client.delete(f"/api/lists/{list_id}").status_code == 200
+
+        assert _shares(db_session, list_id) == []
+        for recipient in (b, c):
+            login_as(recipient)
+            assert "Groceries" not in _sidebar(client.get("/app").text)
+            assert client.get(f"/api/lists/{list_id}").status_code == 404
+            assert client.get(f"/app/lists/{list_id}", follow_redirects=False).status_code == 302
+
+
+class TestEndShareControls:
+    """Tests for S12: the controls to end a share exist where they belong and nowhere else."""
+
+    def test_leave_on_the_shared_entry_and_remove_on_each_dialog_row(
+        self, client, make_user, make_list, share_list, login_as
+    ):
+        """Leave is the only action on a shared entry; the recipient's list view has no share control."""
+        owner, b, c = (make_user(f"{n}@example.com") for n in "abc")
+        groceries = make_list(owner, "Groceries", todos=["Milk"])
+        share_list(groceries, b)
+        share_list(groceries, c)
+
+        login_as(b)
+        page = client.get(f"/app/lists/{groceries.id}").text
+        group = _sidebar(page).split('id="shared-lists"')[1]
+        assert f'hx-delete="/api/lists/{groceries.id}/shares/me"' in group
+        # The entry's own hx-get and hx-push-url must not fire from the button.
+        assert 'hx-push-url="false"' in group and "event.stopPropagation()" in group
+        for control in ("drag-handle", "edit-list-btn", "delete-list-btn"):
+            assert control not in group, control
+        for control in CHANGE_CONTROLS:
+            assert control not in _main_content(page), control
+
+        login_as(owner)
+        dialog = client.get(f"/api/lists/{groceries.id}/shares").text
+        assert dialog.count('class="remove-share-btn"') == 2
+        shared_again = client.delete(f"/api/lists/{groceries.id}/shares/{b.id}").text
+        assert shared_again.count('class="remove-share-btn"') == 1
+        created = client.post(
+            f"/api/lists/{groceries.id}/shares", data={"email": "b@example.com"}
+        ).text
+        assert created.count('class="remove-share-btn"') == 2
+
+    def test_share_form_drops_focus_before_its_swap(
+        self, client, make_user, make_list, login_as
+    ):
+        """htmx refocuses the swapped-out #share-email, and Shoelace throws on a fresh sl-input,
+        which aborts the swap before htmx wires the new rows' remove buttons (seen in a browser)."""
+        owner = make_user("a@example.com")
+        groceries = make_list(owner, "Groceries")
+        login_as(owner)
+
+        dialog = client.get(f"/api/lists/{groceries.id}/shares").text
+
+        assert 'hx-on::before-request="document.activeElement.blur()"' in dialog
+
+
+class TestEndShareJourney:
+    """The end-of-share paths with three users on one client."""
+
+    def test_remove_reshare_and_leave(self, client, db_session, make_user, make_list, share_list, login_as):
+        """S01: removal hides the list from b only, a re-share restores it, c's leave lands on /app."""
+        a, b, c = (make_user(f"{n}@example.com") for n in "abc")
+        groceries = make_list(a, "Groceries", todos=["Milk"])
+        share_list(groceries, b)
+        share_list(groceries, c)
+        url = f"/api/lists/{groceries.id}/shares"
+
+        login_as(a)
+        assert client.delete(f"{url}/{b.id}").status_code == 200
+
+        login_as(b)
+        assert "Groceries" not in _sidebar(client.get("/app").text)
+        assert client.get(f"/api/lists/{groceries.id}").status_code == 404
+        login_as(c)
+        assert "Milk" in client.get(f"/app/lists/{groceries.id}").text
+
+        login_as(a)
+        assert client.post(url, data={"email": "b@example.com"}).status_code == 200
+        login_as(b)
+        assert "Milk" in client.get(f"/app/lists/{groceries.id}").text
+
+        login_as(c)
+        left = client.delete(f"{url}/me", headers=_current(groceries.id))
+        assert left.headers["HX-Redirect"] == "/app"
+
+        login_as(a)
+        dialog = client.get(url).text
+        assert "b@example.com" in dialog and "c@example.com" not in dialog
+        assert _shares(db_session, groceries.id) == [b.id]

@@ -1,5 +1,7 @@
 <div id="share-error"></div>
+{# The blur stops htmx refocusing the swapped-out sl-input, which throws in Shoelace and aborts the swap. #}
 <form id="share-form"
+      hx-on::before-request="document.activeElement.blur()"
       hx-post="/api/lists/{{ list.id }}/shares"
       hx-target="#share-dialog-content"
       hx-swap="innerHTML">
@@ -12,10 +14,17 @@
     </div>
 </form>
 <div class="share-recipients" id="share-recipients">
-    {% for email in recipients %}
+    {% for recipient in recipients %}
     <div class="share-recipient">
         <sl-icon name="person"></sl-icon>
-        <span>{{ email }}</span>
+        <span>{{ recipient.email }}</span>
+        <sl-icon-button name="x-lg"
+                        label="Remove {{ recipient.email }}"
+                        class="remove-share-btn"
+                        hx-delete="/api/lists/{{ list.id }}/shares/{{ recipient.id }}"
+                        hx-target="#share-dialog-content"
+                        hx-swap="innerHTML">
+        </sl-icon-button>
     </div>
     {% endfor %}
 </div>

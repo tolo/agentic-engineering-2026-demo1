@@ -1,4 +1,4 @@
-<div class="list-item shared-list-item {% if active_list and active_list.id == shared.id %}active{% endif %}"
+<div class="list-item shared-list-item {% if viewed_id == shared.id %}active{% endif %}"
      id="list-{{ shared.id }}"
      data-list-id="{{ shared.id }}"
      hx-get="/api/lists/{{ shared.id }}"
@@ -11,4 +11,16 @@
         <span class="list-owner">{{ shared.owner_email }}</span>
     </div>
     <span class="list-count" id="list-{{ shared.id }}-count">{{ shared.open_count }}</span>
+    <div class="list-actions">
+        {# Inside an entry that has its own hx-get, hx-push-url, and click: stop the bubble and the inherited push. #}
+        <sl-icon-button name="box-arrow-left"
+                        label="Leave list"
+                        class="leave-list-btn"
+                        hx-delete="/api/lists/{{ shared.id }}/shares/me"
+                        hx-target="#shared-lists"
+                        hx-swap="outerHTML"
+                        hx-push-url="false"
+                        onclick="event.stopPropagation()">
+        </sl-icon-button>
+    </div>
 </div>

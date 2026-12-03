@@ -48,14 +48,7 @@
             </form>
 
             {# Outside #sidebar-lists: that form is the reorder and create-list swap target. #}
-            {% if shared_lists %}
-            <div class="shared-lists" id="shared-lists">
-                <h3 class="shared-lists-title">Shared with me</h3>
-                {% for shared in shared_lists %}
-                {% include "partials/shared_list_item.html" %}
-                {% endfor %}
-            </div>
-            {% endif %}
+            {% include "partials/shared_lists.html" %}
         </aside>
 
         <!-- Main area -->

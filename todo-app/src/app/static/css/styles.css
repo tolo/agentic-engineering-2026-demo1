@@ -339,6 +339,10 @@ body {
     padding: 6px 0;
 }
 
+.share-recipient span {
+    flex: 1;
+}
+
 /* ==================== MAIN CONTENT ==================== */
 .main-content {
     flex: 1;

@@ -94,9 +94,10 @@
         "S01",
         "S02"
       ],
-      "status": "pending",
+      "status": "done",
       "fis": "s03-end-a-share.md",
-      "completedTaskIds": [],
+      "completedTaskIds": ["TI01","TI02","TI03","TI04","TI05","TI06","TI07","TI08","TI09"],
+      "verified": {"at": "2026-12-03T06:02Z", "summary": "uv run pytest -x -q -> exit=0, 120 passed in 1.67s"},
       "scope": "Either side ends a share: the owner removes a recipient from the share dialog (only the owner may list or remove recipients), the recipient leaves a shared list from its \"Shared with me\" entry (landing on /app when it was the list they were viewing, staying put otherwise), and deleting a shared list ends all its shares. A former recipient then no longer sees the list and gets the non-recipient answer for it.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr4-manage-recipients",
