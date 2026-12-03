@@ -46,6 +46,16 @@
                 </div>
                 {% endfor %}
             </form>
+
+            {# Outside #sidebar-lists: that form is the reorder and create-list swap target. #}
+            {% if shared_lists %}
+            <div class="shared-lists" id="shared-lists">
+                <h3 class="shared-lists-title">Shared with me</h3>
+                {% for shared in shared_lists %}
+                {% include "partials/shared_list_item.html" %}
+                {% endfor %}
+            </div>
+            {% endif %}
         </aside>
 
         <!-- Main area -->
@@ -89,6 +99,11 @@
             <sl-button type="submit" variant="primary">Create List</sl-button>
         </div>
     </form>
+</sl-dialog>
+
+<!-- Share List Dialog. Stays out of the htmx:afterRequest close list below so it shows the new recipient. -->
+<sl-dialog label="Share List" id="share-dialog">
+    <div id="share-dialog-content"></div>
 </sl-dialog>
 
 <!-- Edit List Dialog -->

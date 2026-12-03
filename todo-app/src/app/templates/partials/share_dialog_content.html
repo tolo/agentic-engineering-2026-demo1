@@ -1,0 +1,21 @@
+<div id="share-error"></div>
+<form id="share-form"
+      hx-post="/api/lists/{{ list.id }}/shares"
+      hx-target="#share-dialog-content"
+      hx-swap="innerHTML">
+    <div class="form-group">
+        <label for="share-email">Email of a registered user</label>
+        <div class="share-form-row">
+            <sl-input id="share-email" name="email" placeholder="name@example.com" required></sl-input>
+            <sl-button type="submit" variant="primary">Share</sl-button>
+        </div>
+    </div>
+</form>
+<div class="share-recipients" id="share-recipients">
+    {% for email in recipients %}
+    <div class="share-recipient">
+        <sl-icon name="person"></sl-icon>
+        <span>{{ email }}</span>
+    </div>
+    {% endfor %}
+</div>

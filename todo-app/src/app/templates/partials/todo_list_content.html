@@ -14,7 +14,16 @@
                 {% endif %}
             </div>
         </div>
+        {% if not read_only %}
         <div class="list-header-actions">
+            <sl-icon-button name="share"
+                            label="Share list"
+                            class="share-list-header-btn"
+                            hx-get="/api/lists/{{ current_list.id }}/shares"
+                            hx-target="#share-dialog-content"
+                            hx-swap="innerHTML"
+                            hx-on::after-request="if (event.detail.successful) document.getElementById('share-dialog').show()">
+            </sl-icon-button>
             <sl-icon-button name="pencil"
                             label="Edit list"
                             class="edit-list-header-btn"
@@ -26,6 +35,7 @@
                             onclick="confirmDeleteList('{{ current_list.id }}', '{{ current_list.name | e }}')">
             </sl-icon-button>
         </div>
+        {% endif %}
     </div>
 
     <!-- Search -->
@@ -43,6 +53,7 @@
         </sl-input>
     </div>
 
+    {% if not read_only %}
     <!-- Quick add todo -->
     <form class="quick-add-form"
           hx-post="/api/todos"
@@ -61,6 +72,7 @@
             Add
         </sl-button>
     </form>
+    {% endif %}
 
     <!-- Todos list -->
     <div id="todos-list" class="todos-list">

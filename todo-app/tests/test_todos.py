@@ -217,9 +217,9 @@ class TestTodoAccess:
         session_id = create_session(other_user.id)
         client.cookies.set("session_id", session_id)
 
-        # Try to access the todo
+        # Try to access the todo: answered as for a todo that does not exist
         response = client.get(f"/api/todos/{test_todo.id}")
-        assert response.status_code == 403
+        assert response.status_code == 404
 
     def test_cannot_modify_other_users_todo(self, client, test_todo, db_session):
         """Test users cannot modify other users' todos."""

@@ -196,3 +196,20 @@
 ## Final Validation Checklist
 
 - Run the app (`uv run uvicorn app.main:app`) and in a browser: open Share on an owned list, type a registered email and press Enter, and see the recipient appear with the dialog still open; as that recipient, confirm a shared task's checkbox cannot be toggled. The project has no browser suite, so this confirms two mechanisms the library source already shows: Shoelace 2.19.1 `sl-input` submits its form on Enter and htmx 2.0.4 collects its value through `FormData` (the add-list dialog in `app.html` uses the same path), and a disabled `sl-checkbox` cannot toggle, while TI06's missing `hx-patch` proves it sends nothing.
+
+
+## Implementation Observations
+
+- ASSUMPTION: the share email field is a plain `sl-input` without `type="email"` – browser validation would block `not-an-email` before the server could show register's "Invalid email format" (S05); a requirement for client-side validation changes it.
+- ASSUMPTION: the "Shared with me" group sits pinned at the bottom of the sidebar below the own-lists form, capped at 40% height with its own scroll – the FIS fixes "below them" but no layout; a layout requirement changes it.
+- ASSUMPTION: the refusal messages for the access answers on the share routes are "Not authorized" (403) and "List not found" (404) – the FIS names the statuses only.
+- S04's "email field still holds the typed email" is proved at the HTTP level (refusal carries `HX-Retarget: #share-error`, and its body holds neither the field nor the recipient rows) and in a browser run, not by a DOM test.
+- Chain Attestation:
+  - OC01: `TestCreateShare` (S03 to S08), each refusal asserting message or status and the `ListShare` rows read back.
+  - OC02: `TestSharedWithMe`, `TestSharedListReadOnly`, `TestShareJourney`, `TestSharedLists`.
+  - OC03: `TestStrangerReads` compares a stranger's answers to those for nonexistent ids, body for body.
+- Deferred to plan-final verification: `uv run pytest` (full tier) on the integrated tree, assertion: the whole suite passes; left to the caller by `--no-full-tier`.
+- Final Validation Checklist, run in a browser against a scratch copy of `todo.db` (restored afterwards): Share opened from the list header, `nobody@example.com` + Enter showed "No user with that email" with the field value kept, recipients listed and the dialog still open; `ben@example.com` + Enter listed the recipient with the dialog open. As ben, "Shared with me" showed Groceries with ana's email and count 1, and its checkbox was `disabled=true`, did not toggle, and no `[hx-patch]` was on the page.
+- NOTICED BUT NOT TOUCHING: `docs/requirements-discovered.md` RULE-D02 ("There is no sharing") and RULE-D03 (foreign todo answers 403) no longer hold after this story; PRD marks them superseded, and stories S02/S03 or `ship` own the doc update.
+- NOTICED BUT NOT TOUCHING: the review's F2 – the new authorization surface got only the code lens; run `/andthen:review --mode code,security --auto docs/specs/let-people-share-their-lists/plan.json` at plan end.
+- Reviewed: fresh reviewer (`andthen:review --quick --fix --auto`) found no code defects; one finding fixed in the repair round (stale `_verify_list_access`/403 and ownership descriptions in `docs/ARCHITECTURE.md`, Fix); F2 (security lens not run on the quick path) stays open as Note. Suite re-run after the fix: 91 passed.

@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access
 from app.core.deps import get_current_user_id
 from app.database import Todo, TodoList, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -45,9 +46,8 @@ async def search_todos(
     q: str = "",
     db: Session = Depends(get_db),
 ):
-    """Search todos by title in a specific list."""
-    # Verify list access
-    list_obj = _verify_list_access(db, list_id, user_id)
+    """Search todos by title in a specific list (owner or recipient)."""
+    list_obj, role = get_list_access(db, list_id, user_id)
     if not list_obj:
         return templates.TemplateResponse(
             request=request,
@@ -66,7 +66,12 @@ async def search_todos(
     return templates.TemplateResponse(
         request=request,
         name="partials/todos_list.html",
-        context={"todos": todos, "list": list_obj, "search_query": q},
+        context={
+            "todos": todos,
+            "list": list_obj,
+            "search_query": q,
+            "read_only": role == "recipient",
+        },
     )
 
 
@@ -140,9 +145,11 @@ async def get_todo(
     user_id: Annotated[str, Depends(get_current_user_id)],
     db: Session = Depends(get_db),
 ):
-    """Get a single todo item."""
+    """Get a single todo item (owner or recipient)."""
     todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
+    list_obj, role = get_list_access(db, todo.list_id, user_id) if todo else (None, None)
+    if not list_obj:
+        # A todo of a list the user cannot see answers as a missing todo.
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
@@ -150,20 +157,10 @@ async def get_todo(
             status_code=404,
         )
 
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Not authorized"},
-            status_code=403,
-        )
-
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_item.html",
-        context={"todo": todo},
+        context={"todo": todo, "read_only": role == "recipient"},
     )
 
 

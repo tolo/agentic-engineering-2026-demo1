@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access
 from app.core.deps import get_current_user_id
 from app.database import Todo, TodoList, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -105,10 +106,8 @@ async def get_list(
     user_id: Annotated[str, Depends(get_current_user_id)],
     db: Session = Depends(get_db),
 ):
-    """Get a specific list and its todos."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
+    """Get a specific list and its todos (owner or recipient)."""
+    list_obj, role = get_list_access(db, list_id, user_id)
 
     if not list_obj:
         return templates.TemplateResponse(
@@ -128,7 +127,7 @@ async def get_list(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_list_content.html",
-        context={"list": list_obj, "todos": todos},
+        context={"list": list_obj, "todos": todos, "read_only": role == "recipient"},
     )
 
 

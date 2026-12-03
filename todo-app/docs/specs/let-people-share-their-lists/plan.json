@@ -46,9 +46,10 @@
       "id": "S01",
       "name": "Share a list and read it",
       "dependsOn": [],
-      "status": "pending",
+      "status": "done",
       "fis": "s01-share-a-list-and-read-it.md",
-      "completedTaskIds": [],
+      "completedTaskIds": ["TI01","TI02","TI03","TI04","TI05","TI06","TI07","TI08","TI09"],
+      "verified": {"at": "2026-12-03T05:44Z", "summary": "uv run pytest -x -q -> exit=0, 91 passed in 0.83s"},
       "scope": "Walking skeleton of the share flow (PRD User Flow 1, Share): the owner shares one of their lists with a registered user by exact email from a share dialog that also shows the list's current recipients, with every FR1 refusal; the recipient then sees the list under a \"Shared with me\" sidebar group (owner's email, open count, loaded in at most one extra query) and opens it read-only, with search, through the list page, the list fragment, todo search and the todo fragment. Owns the ListShare storage (ADR-001) and the list access helper (sharedDecisions). Change routes are not migrated here: they keep refusing recipients as they do today. The Leave action on a shared sidebar entry belongs to story S03.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr1-share-a-list",

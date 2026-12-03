@@ -1,0 +1,14 @@
+<div class="list-item shared-list-item {% if active_list and active_list.id == shared.id %}active{% endif %}"
+     id="list-{{ shared.id }}"
+     data-list-id="{{ shared.id }}"
+     hx-get="/api/lists/{{ shared.id }}"
+     hx-target="#main-content"
+     hx-swap="innerHTML"
+     hx-push-url="/app/lists/{{ shared.id }}">
+    <div class="list-color-indicator" style="background-color: {{ shared.color }}"></div>
+    <div class="list-info">
+        <span class="list-name">{{ shared.name }}</span>
+        <span class="list-owner">{{ shared.owner_email }}</span>
+    </div>
+    <span class="list-count" id="list-{{ shared.id }}-count">{{ shared.open_count }}</span>
+</div>
