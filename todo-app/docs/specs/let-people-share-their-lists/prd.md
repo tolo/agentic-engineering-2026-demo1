@@ -76,6 +76,7 @@ Deferred: none of these is rejected, so a later PRD may take them up.
 - Transferring ownership of a list.
 - Case-insensitive email matching (GAP-D07, an app-wide issue, not sharing's).
 - Sharing several lists at once, or all of an owner's lists.
+- Reaching shared lists on screens narrower than 768px. The app hides its sidebar there and has no mobile navigation for any list, own lists included, so this is an app-wide gap, not sharing's.
 
 ### MVP Boundary
 Read-only sharing of a single list with registered users by exact email, a "Shared with me" sidebar group, removal by the owner, and leaving by the recipient. Changes are visible on the next load.
@@ -262,3 +263,4 @@ Read-only sharing of a single list with registered users by exact email, a "Shar
 | Terms: Share, Recipient, Shared list | Recorded in `docs/UBIQUITOUS_LANGUAGE.md`. "Recipient" survives a later edit role, where "Viewer" would not | Share / Viewer / Shared list |
 | A foreign task answers 404 for every non-owner, non-recipient, shared list or not | A 403 only for shared lists would reveal that a list is shared; this also closes GAP-D08 for non-recipients | Keep 403 for all foreign tasks |
 | Open counts for shared lists in one query | Keeps the NFR Performance cap | Relax the cap to match the per-list pattern of own lists |
+| Shared lists below 768px are out of scope (plan review Finding 5, 2026-12-03) | The app hides its sidebar on small screens for every list; mobile navigation is its own change | Show "Shared with me" on the `/app` empty state; build mobile navigation now |
