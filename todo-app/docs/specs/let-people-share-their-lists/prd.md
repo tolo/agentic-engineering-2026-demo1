@@ -1,6 +1,7 @@
 # Product Requirements Document: Read-only list sharing
 
 > **Source**: inline:sha256:95083c2c0484
+> **Shipped**: 2026-12-03T09:26Z
 > **Context**: reverses the "Multi-user sharing of lists" Non-Goal and the 2026-11-09 "Lists are private to their owner" decision in `docs/PRODUCT.md`
 > **Related Assets**: `docs/UBIQUITOUS_LANGUAGE.md` (Share, Recipient, Shared list); `docs/requirements-discovered.md` RULE-D02, RULE-D03, RULE-D06, GAP-D07, GAP-D08
 
