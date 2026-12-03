@@ -1,0 +1,10 @@
+{# The whole "Shared with me" group, heading included: a leave swaps it, and it is empty when nothing is shared. #}
+{% set viewed_id = viewed_list_id or (active_list.id if active_list else none) %}
+{% if shared_lists %}
+<div class="shared-lists" id="shared-lists">
+    <h3 class="shared-lists-title">Shared with me</h3>
+    {% for shared in shared_lists %}
+    {% include "partials/shared_list_item.html" %}
+    {% endfor %}
+</div>
+{% endif %}

@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
@@ -50,6 +51,9 @@ class User(Base):
     todo_lists = relationship(
         "TodoList", back_populates="user", cascade="all, delete-orphan"
     )
+    received_shares = relationship(
+        "ListShare", back_populates="recipient", cascade="all, delete-orphan"
+    )
 
 
 class TodoList(Base):
@@ -66,6 +70,7 @@ class TodoList(Base):
 
     user = relationship("User", back_populates="todo_lists")
     todos = relationship("Todo", back_populates="todo_list", cascade="all, delete-orphan")
+    shares = relationship("ListShare", back_populates="todo_list", cascade="all, delete-orphan")
 
     __table_args__ = (Index("ix_todo_lists_user_position", "user_id", "position"),)
 
@@ -88,6 +93,26 @@ class Todo(Base):
     todo_list = relationship("TodoList", back_populates="todos")
 
     __table_args__ = (Index("ix_todos_list_position", "list_id", "position"),)
+
+
+class ListShare(Base):
+    """A read-only grant of one list to one recipient (ADR-001)."""
+
+    __tablename__ = "list_shares"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    list_id = Column(String(36), ForeignKey("todo_lists.id", ondelete="CASCADE"), nullable=False)
+    # Not user_id: TodoList.user_id already means the owner.
+    recipient_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+
+    todo_list = relationship("TodoList", back_populates="shares")
+    recipient = relationship("User", back_populates="received_shares")
+
+    __table_args__ = (
+        UniqueConstraint("list_id", "recipient_id", name="uq_list_shares_list_recipient"),
+        Index("ix_list_shares_recipient", "recipient_id"),
+    )
 
 
 def init_db() -> None:

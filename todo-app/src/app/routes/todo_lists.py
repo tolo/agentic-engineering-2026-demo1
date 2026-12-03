@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.access import get_list_access, owner_refusal_status, refusal_message
 from app.core.deps import get_current_user_id
 from app.database import Todo, TodoList, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -20,6 +21,16 @@ templates.env.globals["is_overdue"] = is_overdue
 templates.env.globals["is_due_today"] = is_due_today
 templates.env.globals["format_date"] = format_date
 templates.env.globals["format_date_input"] = format_date_input
+
+
+def _refusal(request: Request, status: int, missing: str):
+    """Error partial for a refused request: `missing` for 404, "Not authorized" for a recipient."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/error.html",
+        context={"error": refusal_message(status, missing)},
+        status_code=status,
+    )
 
 
 @router.get("", response_class=HTMLResponse)
@@ -105,10 +116,8 @@ async def get_list(
     user_id: Annotated[str, Depends(get_current_user_id)],
     db: Session = Depends(get_db),
 ):
-    """Get a specific list and its todos."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
+    """Get a specific list and its todos (owner or recipient)."""
+    list_obj, role = get_list_access(db, list_id, user_id)
 
     if not list_obj:
         return templates.TemplateResponse(
@@ -128,7 +137,7 @@ async def get_list(
     return templates.TemplateResponse(
         request=request,
         name="partials/todo_list_content.html",
-        context={"list": list_obj, "todos": todos},
+        context={"list": list_obj, "todos": todos, "read_only": role == "recipient"},
     )
 
 
@@ -143,17 +152,10 @@ async def update_list(
     db: Session = Depends(get_db),
 ):
     """Update a todo list."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "List not found"},
-            status_code=404,
-        )
+    list_obj, role = get_list_access(db, list_id, user_id)
+    refusal = owner_refusal_status(role)
+    if refusal:
+        return _refusal(request, refusal, "List not found")
 
     # Validate name
     if not name.strip():
@@ -176,14 +178,6 @@ async def update_list(
     db.commit()
     db.refresh(list_obj)
 
-    # Get updated sidebar
-    lists = (
-        db.query(TodoList)
-        .filter(TodoList.user_id == user_id)
-        .order_by(TodoList.position)
-        .all()
-    )
-
     response = templates.TemplateResponse(
         request=request,
         name="partials/todo_list_item.html",
@@ -200,12 +194,10 @@ async def delete_list(
     db: Session = Depends(get_db),
 ):
     """Delete a todo list (CASCADE deletes todos)."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
-        return Response(status_code=404)
+    list_obj, role = get_list_access(db, list_id, user_id)
+    refusal = owner_refusal_status(role)
+    if refusal:
+        return Response(status_code=refusal)
 
     db.delete(list_obj)
     db.commit()
