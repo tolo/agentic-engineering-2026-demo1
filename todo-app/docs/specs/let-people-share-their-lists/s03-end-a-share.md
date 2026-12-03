@@ -180,3 +180,7 @@
 ## Final Validation Checklist
 
 - Run the app (`uv run uvicorn app.main:app`) and in a browser, with two users: as the owner, remove a recipient in the share dialog and see the row go with the dialog still open; as the recipient, click Leave on a shared entry that is not the open list (the page stays, the entry goes, and the group goes with the last one) and on the open list (landing on `/app`), and confirm the click does not first open the list. The project has no browser suite, so this confirms in a live page what the htmx 2.0.4 source shows (`HX-Current-URL` set to `location.href` on every request, the full URL, so compare its parsed path) and that the Leave click does not bubble to the entry's `hx-get`.
+
+## Discovered Requirements
+
+- **Title**: Share-route refusal texts and test fixtures from story S01. **Description**: `src/app/routes/list_shares.py` answers a non-owner with "Not authorized" (403, recipient) and "List not found" (404, stranger or missing list) through `owner_refusal_status` in `src/app/core/access.py`; `get_shared_lists` there feeds the "Shared with me" group (`partials/shared_list_item.html`). `tests/conftest.py` offers `make_user`, `make_list`, `share_list`, `login_as` and `count_statements`. **Rationale**: this FIS was written before S01 ran. **Interpretation**: the remove-recipient and list-recipients refusals reuse `owner_refusal_status` and the same texts; the Leave action extends `shared_list_item.html`; tests reuse the S01 fixtures. **Traced from**: S01/TI03. **Date**: 2026-12-03.

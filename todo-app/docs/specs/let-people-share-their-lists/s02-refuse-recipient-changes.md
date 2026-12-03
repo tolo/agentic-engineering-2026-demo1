@@ -131,3 +131,7 @@
   - **Verify**: `cmd: test -z "$(git grep --untracked -n '_verify_list_access' -- src tests)"` – no trace of the retired helper.
   - **Verify**: `cmd: test -z "$(git grep --untracked -n '403' -- src/app/routes/todos.py src/app/routes/todo_lists.py)"` – the mapping lives only in `access.py`.
   - **SATISFIES**: SC01, SC02
+
+## Discovered Requirements
+
+- **Title**: Story S01 already migrated the read routes and the foreign-todo answer. **Description**: `get_list_access` and `owner_refusal_status` exist in `src/app/core/access.py`; `GET /api/todos/{id}`, todo search, the list fragment and the list page already call `get_list_access`, and `tests/test_todos.py::test_cannot_access_other_users_todo` already expects 404 (S01 TI06). `_verify_list_access` in `routes/todos.py` still serves the create, edit, toggle, delete and reorder routes. The share routes answer a non-owner with "Not authorized" (403) and "List not found" (404). `tests/conftest.py` now offers `make_user`, `make_list`, `share_list`, `login_as` and `count_statements`. **Rationale**: this FIS was written before S01 ran. **Interpretation**: migrate only the change routes still on `_verify_list_access` (and the list edit/delete routes), reuse `owner_refusal_status` and the S01 fixtures, and keep the recipient-403 text consistent with the share routes ("Not authorized") unless a scenario here names other text; the routes S01 already migrated still get this story's NFR Security tests. **Traced from**: S01/TI06. **Date**: 2026-12-03.
