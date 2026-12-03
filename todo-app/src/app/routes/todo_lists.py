@@ -8,7 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.access import get_list_access
+from app.core.access import get_list_access, owner_refusal_status, refusal_message
 from app.core.deps import get_current_user_id
 from app.database import Todo, TodoList, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
@@ -142,16 +142,14 @@ async def update_list(
     db: Session = Depends(get_db),
 ):
     """Update a todo list."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
+    list_obj, role = get_list_access(db, list_id, user_id)
+    refusal = owner_refusal_status(role)
+    if refusal:
         return templates.TemplateResponse(
             request=request,
             name="partials/error.html",
-            context={"error": "List not found"},
-            status_code=404,
+            context={"error": refusal_message(refusal, "List not found")},
+            status_code=refusal,
         )
 
     # Validate name
@@ -175,14 +173,6 @@ async def update_list(
     db.commit()
     db.refresh(list_obj)
 
-    # Get updated sidebar
-    lists = (
-        db.query(TodoList)
-        .filter(TodoList.user_id == user_id)
-        .order_by(TodoList.position)
-        .all()
-    )
-
     response = templates.TemplateResponse(
         request=request,
         name="partials/todo_list_item.html",
@@ -199,12 +189,10 @@ async def delete_list(
     db: Session = Depends(get_db),
 ):
     """Delete a todo list (CASCADE deletes todos)."""
-    list_obj = db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
-
-    if not list_obj:
-        return Response(status_code=404)
+    list_obj, role = get_list_access(db, list_id, user_id)
+    refusal = owner_refusal_status(role)
+    if refusal:
+        return Response(status_code=refusal)
 
     db.delete(list_obj)
     db.commit()

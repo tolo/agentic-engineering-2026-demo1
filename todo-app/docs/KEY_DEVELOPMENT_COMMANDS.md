@@ -21,6 +21,6 @@ No linter, formatter, or type checker is configured (none in `pyproject.toml`). 
 ## Testing
 | Tier | Command | Description |
 |------|---------|-------------|
-| fast | `uv run pytest -x -q` | Whole suite, stops at first failure. 63 tests run in under 1 s, so no narrower selector is needed |
+| fast | `uv run pytest -x -q` | Whole suite, stops at first failure. It runs in about a second, so no narrower selector is needed |
 | full | `uv run pytest` | End of run on the integrated tree |
 | run one test | `uv run pytest tests/{file}.py::{test}` | One test. Tests live in classes, so `{test}` is `Class::test_name`, e.g. `tests/test_utils.py::TestDueDates::test_yesterday_is_overdue`. By name: `uv run pytest -k <name>` |

@@ -36,6 +36,11 @@ def owner_refusal_status(role: str | None) -> int | None:
     return 403 if role == "recipient" else 404
 
 
+def refusal_message(status: int, missing: str) -> str:
+    """Error text for an owner_refusal_status: `missing` for 404, "Not authorized" for a recipient."""
+    return missing if status == 404 else "Not authorized"
+
+
 def get_shared_lists(db: Session, user_id: str):
     """Lists shared with the user, with owner email and open count, in one statement.
 

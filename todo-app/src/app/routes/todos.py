@@ -9,9 +9,9 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.access import get_list_access
+from app.core.access import get_list_access, owner_refusal_status, refusal_message
 from app.core.deps import get_current_user_id
-from app.database import Todo, TodoList, get_db
+from app.database import Todo, get_db
 from app.utils import format_date, format_date_input, is_due_today, is_overdue
 
 router = APIRouter(prefix="/api/todos", tags=["todos"])
@@ -24,11 +24,25 @@ templates.env.globals["format_date"] = format_date
 templates.env.globals["format_date_input"] = format_date_input
 
 
-def _verify_list_access(db: Session, list_id: str, user_id: str) -> TodoList | None:
-    """Verify user owns the list and return it."""
-    return db.query(TodoList).filter(
-        TodoList.id == list_id, TodoList.user_id == user_id
-    ).first()
+def _refusal(request: Request, status: int, missing: str):
+    """Error partial for a refused change: `missing` for 404, "Not authorized" for a recipient."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/error.html",
+        context={"error": refusal_message(status, missing)},
+        status_code=status,
+    )
+
+
+def _owned_todo(db: Session, todo_id: str, user_id: str):
+    """Load a todo for a change: (todo, its list, refusal status), the status None for the owner.
+
+    A missing todo and one in a list the user cannot see refuse identically (404),
+    so a stranger cannot tell the todo exists.
+    """
+    todo = db.query(Todo).filter(Todo.id == todo_id).first()
+    list_obj, role = get_list_access(db, todo.list_id, user_id) if todo else (None, None)
+    return todo, list_obj, owner_refusal_status(role)
 
 
 def _get_list_todo_count(db: Session, list_id: str) -> int:
@@ -84,15 +98,11 @@ async def create_todo(
     db: Session = Depends(get_db),
 ):
     """Create a new todo (quick add with title only)."""
-    # Verify list access
-    list_obj = _verify_list_access(db, list_id, user_id)
-    if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "List not found"},
-            status_code=404,
-        )
+    # Only the owner may add; the check stays before validation.
+    list_obj, role = get_list_access(db, list_id, user_id)
+    refusal = owner_refusal_status(role)
+    if refusal:
+        return _refusal(request, refusal, "List not found")
 
     # Validate title
     if not title.strip():
@@ -176,24 +186,9 @@ async def update_todo(
     db: Session = Depends(get_db),
 ):
     """Update a todo item."""
-    todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Todo not found"},
-            status_code=404,
-        )
-
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Not authorized"},
-            status_code=403,
-        )
+    todo, list_obj, refusal = _owned_todo(db, todo_id, user_id)
+    if refusal:
+        return _refusal(request, refusal, "Todo not found")
 
     # Validate title
     if not title.strip():
@@ -246,24 +241,9 @@ async def toggle_todo(
     db: Session = Depends(get_db),
 ):
     """Toggle todo completion status."""
-    todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Todo not found"},
-            status_code=404,
-        )
-
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Not authorized"},
-            status_code=403,
-        )
+    todo, list_obj, refusal = _owned_todo(db, todo_id, user_id)
+    if refusal:
+        return _refusal(request, refusal, "Todo not found")
 
     # Toggle completion
     todo.is_completed = not todo.is_completed
@@ -289,14 +269,9 @@ async def delete_todo(
     db: Session = Depends(get_db),
 ):
     """Delete a todo item."""
-    todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
-        return Response(status_code=404)
-
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
-        return Response(status_code=403)
+    todo, _, refusal = _owned_todo(db, todo_id, user_id)
+    if refusal:
+        return Response(status_code=refusal)
 
     list_id = todo.list_id
     db.delete(todo)
@@ -318,14 +293,9 @@ async def reorder_todo(
     db: Session = Depends(get_db),
 ):
     """Reorder a todo to a new position (drag-drop)."""
-    todo = db.query(Todo).filter(Todo.id == todo_id).first()
-    if not todo:
-        return Response(status_code=404)
-
-    # Verify access
-    list_obj = _verify_list_access(db, todo.list_id, user_id)
-    if not list_obj:
-        return Response(status_code=403)
+    todo, _, refusal = _owned_todo(db, todo_id, user_id)
+    if refusal:
+        return Response(status_code=refusal)
 
     old_position = todo.position
     new_position = position

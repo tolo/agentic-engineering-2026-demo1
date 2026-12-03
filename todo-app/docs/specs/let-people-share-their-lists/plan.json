@@ -71,9 +71,10 @@
       "dependsOn": [
         "S01"
       ],
-      "status": "pending",
+      "status": "done",
       "fis": "s02-refuse-recipient-changes.md",
-      "completedTaskIds": [],
+      "completedTaskIds": ["TI01","TI02","TI03","TI04","TI05"],
+      "verified": {"at": "2026-12-03T05:53Z", "summary": "uv run pytest -x -q -> exit=0, 102 passed in 1.14s"},
       "scope": "The server enforces read-only access: every change route on a list or its todos (create, edit, delete, toggle, todo reorder, list edit, list delete) goes through the access helper, refuses a recipient with 403 and a non-recipient with 404, and leaves the database unchanged; a foreign todo answers 404 instead of today's 403 (RULE-D03, GAP-D08). Owns the complete NFR Security test coverage: a recipient test for every change route and a non-recipient test for every list, todo, search and page route.",
       "sourceRefs": [
         "docs/specs/let-people-share-their-lists/prd.md#fr3-read-only-shared-list",

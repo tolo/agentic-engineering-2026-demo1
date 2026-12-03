@@ -235,9 +235,9 @@ class TestTodoAccess:
         session_id = create_session(other_user.id)
         client.cookies.set("session_id", session_id)
 
-        # Try to update the todo
+        # Try to update the todo: answered as for a todo that does not exist
         response = client.put(
             f"/api/todos/{test_todo.id}",
             data={"title": "Hacked!"},
         )
-        assert response.status_code == 403
+        assert response.status_code == 404

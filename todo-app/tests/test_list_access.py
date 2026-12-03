@@ -1,6 +1,11 @@
 """Tests for the list access helper and the shared-lists query."""
 
-from app.core.access import get_list_access, get_shared_lists, owner_refusal_status
+from app.core.access import (
+    get_list_access,
+    get_shared_lists,
+    owner_refusal_status,
+    refusal_message,
+)
 from app.database import ListShare, Todo
 
 
@@ -33,6 +38,11 @@ class TestGetListAccess:
         assert owner_refusal_status("owner") is None
         assert owner_refusal_status("recipient") == 403
         assert owner_refusal_status(None) == 404
+
+    def test_refusal_message(self):
+        """A missing list or task keeps the route's own 'not found' text; only a recipient hears 'Not authorized'."""
+        assert refusal_message(404, "Todo not found") == "Todo not found"
+        assert refusal_message(403, "Todo not found") == "Not authorized"
 
 
 class TestSharedLists:
