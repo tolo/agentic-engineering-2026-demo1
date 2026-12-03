@@ -8,14 +8,12 @@ from fastapi.templating import Jinja2Templates
 from pydantic import EmailStr
 from sqlalchemy.orm import Session
 
-from app.core.access import get_list_access, owner_refusal_status
+from app.core.access import get_list_access, owner_refusal_status, refusal_message
 from app.core.deps import get_current_user_id
 from app.database import ListShare, TodoList, User, get_db
 
 router = APIRouter(prefix="/api/lists/{list_id}/shares", tags=["shares"])
 templates = Jinja2Templates(directory="src/app/templates")
-
-ACCESS_ERRORS = {403: "Not authorized", 404: "List not found"}
 
 
 def _access_refusal(request: Request, status: int):
@@ -23,7 +21,7 @@ def _access_refusal(request: Request, status: int):
     return templates.TemplateResponse(
         request=request,
         name="partials/error.html",
-        context={"error": ACCESS_ERRORS[status]},
+        context={"error": refusal_message(status, "List not found")},
         status_code=status,
     )
 

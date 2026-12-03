@@ -25,7 +25,7 @@ templates.env.globals["format_date_input"] = format_date_input
 
 
 def _refusal(request: Request, status: int, missing: str):
-    """Error partial for a refused change: `missing` for 404, "Not authorized" for a recipient."""
+    """Error partial for a refused request: `missing` for 404, "Not authorized" for a recipient."""
     return templates.TemplateResponse(
         request=request,
         name="partials/error.html",
@@ -63,12 +63,7 @@ async def search_todos(
     """Search todos by title in a specific list (owner or recipient)."""
     list_obj, role = get_list_access(db, list_id, user_id)
     if not list_obj:
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "List not found"},
-            status_code=404,
-        )
+        return _refusal(request, 404, "List not found")
 
     query = db.query(Todo).filter(Todo.list_id == list_id)
 
@@ -160,12 +155,7 @@ async def get_todo(
     list_obj, role = get_list_access(db, todo.list_id, user_id) if todo else (None, None)
     if not list_obj:
         # A todo of a list the user cannot see answers as a missing todo.
-        return templates.TemplateResponse(
-            request=request,
-            name="partials/error.html",
-            context={"error": "Todo not found"},
-            status_code=404,
-        )
+        return _refusal(request, 404, "Todo not found")
 
     return templates.TemplateResponse(
         request=request,

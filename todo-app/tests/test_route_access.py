@@ -27,6 +27,7 @@ ROUTES = [
     Route("update_list", "PUT", "/api/lists/{list_id}", {"name": "Hacked"}, True, "list"),
     Route("delete_list", "DELETE", "/api/lists/{list_id}", {}, True, "list"),
 ]
+BY_NAME = {route.name: route for route in ROUTES}
 
 # Routes the table does not hold, each with its reason. A prefix entry exempts everything under it.
 EXEMPT = {
@@ -115,7 +116,7 @@ class TestRecipientChanges:
         login_as(world.b)
 
         for name in ("create_todo", "update_todo"):
-            route = next(r for r in ROUTES if r.name == name)
+            route = BY_NAME[name]
             response = send(client, route, ids, title="")
             assert response.status_code == 403, name
             assert b"required" not in response.content
@@ -146,7 +147,7 @@ class TestRecipientChanges:
         before = snapshot(db_session)
         login_as(world.b)
 
-        route = next(r for r in ROUTES if r.name == "update_list")
+        route = BY_NAME["update_list"]
         response = send(client, route, ids, name="")
 
         assert response.status_code == 403
@@ -213,10 +214,10 @@ class TestStrangerRoutes:
         for name, text in (("search", b"List not found"), ("create_todo", b"List not found"),
                            ("get_todo", b"Todo not found"), ("update_todo", b"Todo not found"),
                            ("toggle_todo", b"Todo not found")):
-            response = send(client, next(r for r in ROUTES if r.name == name), ids)
+            response = send(client, BY_NAME[name], ids)
             assert response.status_code == 404 and text in response.content, name
         for name in ("delete_todo", "reorder_todo"):
-            response = send(client, next(r for r in ROUTES if r.name == name), ids)
+            response = send(client, BY_NAME[name], ids)
             assert response.status_code == 404 and response.content == b"", name
 
     def test_list_routes_answer_as_missing(
@@ -229,12 +230,12 @@ class TestStrangerRoutes:
         self.assert_answers_as_missing(client, db_session, world, routes_where(group="list"))
 
         ids = world.ids(world.groceries)
-        page = send(client, next(r for r in ROUTES if r.name == "list_page"), ids)
+        page = send(client, BY_NAME["list_page"], ids)
         assert page.status_code == 302 and page.headers["location"] == "/app"
         for name in ("get_list", "update_list"):
-            response = send(client, next(r for r in ROUTES if r.name == name), ids)
+            response = send(client, BY_NAME[name], ids)
             assert response.status_code == 404 and b"List not found" in response.content, name
-        response = send(client, next(r for r in ROUTES if r.name == "delete_list"), ids)
+        response = send(client, BY_NAME["delete_list"], ids)
         assert response.status_code == 404
 
 
@@ -245,15 +246,13 @@ class TestOwnerOfSharedList:
         """Run every owner change on a list's first task (Milk) and return each route's status."""
         milk, bread = sorted(todo_list.todos, key=lambda t: t.position)
         ids = {"list_id": todo_list.id, "todo_id": milk.id}
-        by_name = {r.name: r for r in ROUTES}
-        statuses = {
-            "create_todo": send(client, by_name["create_todo"], ids).status_code,
-            "update_todo": send(client, by_name["update_todo"], ids).status_code,
-            "toggle_todo": send(client, by_name["toggle_todo"], ids).status_code,
-            "reorder_todo": send(client, by_name["reorder_todo"], ids).status_code,
-            "delete_todo": send(client, by_name["delete_todo"], {**ids, "todo_id": bread.id}).status_code,
+        return {
+            "create_todo": send(client, BY_NAME["create_todo"], ids).status_code,
+            "update_todo": send(client, BY_NAME["update_todo"], ids).status_code,
+            "toggle_todo": send(client, BY_NAME["toggle_todo"], ids).status_code,
+            "reorder_todo": send(client, BY_NAME["reorder_todo"], ids).status_code,
+            "delete_todo": send(client, BY_NAME["delete_todo"], {**ids, "todo_id": bread.id}).status_code,
         }
-        return statuses
 
     def todo_state(self, db_session, list_id):
         """The list's tasks as (title, completed, position), read fresh and ordered by position."""
@@ -285,8 +284,8 @@ class TestOwnerOfSharedList:
         world = Shared(make_user, make_list, share_list)
         plain = make_list(world.a, "Plain", todos=["x"], position=2)
         login_as(world.a)
-        update = next(r for r in ROUTES if r.name == "update_list")
-        delete = next(r for r in ROUTES if r.name == "delete_list")
+        update = BY_NAME["update_list"]
+        delete = BY_NAME["delete_list"]
 
         for todo_list in (world.groceries, plain):
             ids = world.ids(todo_list)
